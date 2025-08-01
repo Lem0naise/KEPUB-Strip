@@ -1,0 +1,43 @@
+#!/bin/bash
+
+cd '/Users/indigo/Books and ePubs'
+
+# Create a temporary directory for intermediate stripped EPUBs (not kepubs)
+
+# This ensures we don't mix original and intermediate files in 'stripped'
+mkdir -p temp_stripped_epubs
+
+
+for f in *.epub; do
+    filename=$(basename -- "$f")
+    filename_no_ext="${filename%.*}"
+
+    # Step 1: Strip font styles using ebook-convert
+    # Output to the temporary 'temp_stripped_epubs' folder
+    intermediate_epub_path="temp_stripped_epubs/${filename_no_ext}_stripped.epub"
+    
+    echo "Processing $f: Stripping fonts -> $intermediate_epub_path"
+    ebook-convert "$f" "$intermediate_epub_path" \
+        --filter-css "font-family,font-size,font-weight,font-style,line-height,text-align,color" \
+        --disable-font-rescaling \
+        --remove-paragraph-spacing \
+        --remove-paragraph-spacing-indent-size -1 \
+        --base-font-size 0 \
+        --minimum-line-height 0
+
+    # Step 2: Convert the stripped EPUB to KePub using kepubify
+    # Output to the final 'stripped' folder with the .kepub.epub extension
+    final_kepub_path="stripped/${filename_no_ext}.kepub.epub"
+
+    echo "Converting to KePub: $intermediate_epub_path -> $final_kepub_path"
+    # The -o option with a directory path works perfectly for this
+    ./kepubify "$intermediate_epub_path" -o "$final_kepub_path"
+
+    # Optional: Clean up the intermediate stripped EPUB file
+    rm "$intermediate_epub_path"
+done
+
+# Optional: Remove the temporary directory after all conversions are done
+rmdir temp_stripped_epubs 2>/dev/null # 2>/dev/null suppresses error if dir is not empty
+
+echo "All EPUBs processed, stripped of fonts, and converted to KePubs in the 'stripped' folder."
