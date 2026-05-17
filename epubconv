@@ -1,43 +1,148 @@
 #!/bin/bash
+set -euo pipefail
 
-cd '/Users/indigo/Books and ePubs'
+DEFAULT_INPUT_DIR="$HOME/Books"
+DEFAULT_OUTPUT_DIR="stripped"
+DEFAULT_STRIP_CSS="font-family,font-size,font-weight,font-style,line-height,text-align,color"
 
-# Create a temporary directory for intermediate stripped EPUBs (not kepubs)
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# This ensures we don't mix original and intermediate files in 'stripped'
-mkdir -p temp_stripped_epubs
+INPUT_DIR="$DEFAULT_INPUT_DIR"
+OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
+STRIP_CSS="$DEFAULT_STRIP_CSS"
+KEEP_TEMP=false
+CONVERT_TO_KEPUB=true
+QUIET=false
 
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [OPTIONS]
 
-for f in *.epub; do
+Process EPUB files: strip inline CSS styles and optionally convert to KePub.
+
+Options:
+  -i, --input DIR       Input directory containing EPUB files (default: ~/Books)
+  -o, --output DIR      Output directory for processed files (default: ./stripped)
+  -c, --css PROPS       Comma-separated CSS properties to strip (default: $DEFAULT_STRIP_CSS)
+  -k, --keep-temp       Keep intermediate stripped EPUB files (default: off)
+  -e, --epub-only       Skip KePub conversion, output stripped EPUB only (default: off)
+  -q, --quiet           Suppress non-error output
+  -h, --help            Show this help and exit
+
+Examples:
+  $(basename "$0")
+  $(basename "$0") -i ~/Documents/Books -o ~/Kobo
+  $(basename "$0") --epub-only -k
+EOF
+    exit 0
+}
+
+error() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+msg() {
+    if [[ "$QUIET" == false ]]; then
+        echo "$*"
+    fi
+}
+
+check_deps() {
+    if ! command -v ebook-convert &>/dev/null; then
+        error "ebook-convert not found. Install Calibre: https://calibre-ebook.com"
+    fi
+    if [[ "$CONVERT_TO_KEPUB" == true ]]; then
+        if ! command -v kepubify &>/dev/null && [[ ! -f "$SCRIPT_DIR/kepubify" ]]; then
+            error "kepubify not found. Run ./install-deps.sh to download it, or use --epub-only to skip KePub conversion."
+        fi
+    fi
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -i|--input) INPUT_DIR="$2"; shift 2 ;;
+        -o|--output) OUTPUT_DIR="$2"; shift 2 ;;
+        -c|--css) STRIP_CSS="$2"; shift 2 ;;
+        -k|--keep-temp) KEEP_TEMP=true; shift ;;
+        -e|--epub-only) CONVERT_TO_KEPUB=false; shift ;;
+        -q|--quiet) QUIET=true; shift ;;
+        -h|--help) usage ;;
+        *) error "Unknown option: $1. Use -h for help." ;;
+    esac
+done
+
+INPUT_DIR="${INPUT_DIR/#\~/$HOME}"
+OUTPUT_DIR="${OUTPUT_DIR/#\~/$HOME}"
+
+check_deps
+
+if [[ ! -d "$INPUT_DIR" ]]; then
+    error "Input directory does not exist: $INPUT_DIR"
+fi
+
+mkdir -p "$OUTPUT_DIR"
+
+TEMP_DIR=""
+if [[ "$KEEP_TEMP" == false ]]; then
+    TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}"/epubconv_XXXXXX)
+fi
+
+shopt -s nullglob
+epub_files=("$INPUT_DIR"/*.epub)
+
+if [[ ${#epub_files[@]} -eq 0 ]]; then
+    msg "No EPUB files found in $INPUT_DIR"
+    [[ -n "$TEMP_DIR" ]] && rmdir "$TEMP_DIR" 2>/dev/null
+    exit 0
+fi
+
+for f in "${epub_files[@]}"; do
     filename=$(basename -- "$f")
-    filename_no_ext="${filename%.*}"
+    name="${filename%.*}"
 
-    # Step 1: Strip font styles using ebook-convert
-    # Output to the temporary 'temp_stripped_epubs' folder
-    intermediate_epub_path="temp_stripped_epubs/${filename_no_ext}_stripped.epub"
-    
-    echo "Processing $f: Stripping fonts -> $intermediate_epub_path"
-    ebook-convert "$f" "$intermediate_epub_path" \
-        --filter-css "font-family,font-size,font-weight,font-style,line-height,text-align,color" \
+    msg "Processing: $filename"
+
+    if [[ "$KEEP_TEMP" == true ]]; then
+        temp_dir="$OUTPUT_DIR/temp_stripped_epubs"
+        mkdir -p "$temp_dir"
+    else
+        temp_dir="$TEMP_DIR"
+    fi
+
+    stripped_path="$temp_dir/${name}_stripped.epub"
+
+    ebook-convert "$f" "$stripped_path" \
+        --filter-css "$STRIP_CSS" \
         --disable-font-rescaling \
         --remove-paragraph-spacing \
         --remove-paragraph-spacing-indent-size -1 \
         --base-font-size 0 \
         --minimum-line-height 0
 
-    # Step 2: Convert the stripped EPUB to KePub using kepubify
-    # Output to the final 'stripped' folder with the .kepub.epub extension
-    final_kepub_path="stripped/${filename_no_ext}.kepub.epub"
+    if [[ "$CONVERT_TO_KEPUB" == true ]]; then
+        final_path="$OUTPUT_DIR/${name}.kepub.epub"
+        msg "  Converting to KePub -> ${name}.kepub.epub"
 
-    echo "Converting to KePub: $intermediate_epub_path -> $final_kepub_path"
-    # The -o option with a directory path works perfectly for this
-    ./kepubify "$intermediate_epub_path" -o "$final_kepub_path"
+        if command -v kepubify &>/dev/null; then
+            kepubify_bin="kepubify"
+        else
+            kepubify_bin="$SCRIPT_DIR/kepubify"
+        fi
 
-    # Optional: Clean up the intermediate stripped EPUB file
-    rm "$intermediate_epub_path"
+        "$kepubify_bin" "$stripped_path" -o "$final_path"
+    else
+        cp "$stripped_path" "$OUTPUT_DIR/${name}.epub"
+        msg "  Stripped EPUB -> $OUTPUT_DIR/${name}.epub"
+    fi
+
+    if [[ "$KEEP_TEMP" == false ]]; then
+        rm "$stripped_path"
+    fi
 done
 
-# Optional: Remove the temporary directory after all conversions are done
-rmdir temp_stripped_epubs 2>/dev/null # 2>/dev/null suppresses error if dir is not empty
+if [[ -n "$TEMP_DIR" ]]; then
+    rmdir "$TEMP_DIR" 2>/dev/null
+fi
 
-echo "All EPUBs processed, stripped of fonts, and converted to KePubs in the 'stripped' folder."
+msg "Done — processed ${#epub_files[@]} file(s) into $OUTPUT_DIR"
