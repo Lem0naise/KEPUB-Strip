@@ -1,6 +1,6 @@
 # KEPUB-Strip
 
-Batch-strip inline CSS formatting from EPUB files and convert them to KePub for Kobo devices. Removes font families, sizes, colors, alignment, and other visual styles while preserving the text content and structure.
+Batch-strip inline CSS formatting from EPUB and MOBI files and convert them to KePub for Kobo devices. Removes font families, sizes, colors, alignment, and other visual styles while preserving the text content and structure.
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ Or install `kepubify` manually from [releases](https://github.com/pgaskin/kepubi
 ./epubconv [OPTIONS]
 ```
 
-Process all EPUBs in `~/Books` and output KePub files to `./stripped`:
+Process all EPUB and MOBI files in `/data/Books/raw` and output KePub files to `/data/Books/kepub`:
 
 ```bash
 ./epubconv
@@ -54,8 +54,8 @@ Keep intermediate stripped EPUBs for inspection:
 
 | Flag | Long | Description |
 |------|------|-------------|
-| `-i DIR` | `--input DIR` | Input directory with `.epub` files (default: `~/Books`) |
-| `-o DIR` | `--output DIR` | Output directory (default: `./stripped`) |
+| `-i DIR` | `--input DIR` | Input directory with `.epub`/`.mobi` files (default: `/data/Books/raw`) |
+| `-o DIR` | `--output DIR` | Output directory (default: `/data/Books/kepub`) |
 | `-c PROPS` | `--css PROPS` | CSS properties to strip (default: `font-family,font-size,font-weight,font-style,line-height,text-align,color`) |
 | `-k` | `--keep-temp` | Keep intermediate stripped EPUBs |
 | `-e` | `--epub-only` | Only strip CSS, skip KePub conversion |

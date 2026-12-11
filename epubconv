@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-DEFAULT_INPUT_DIR="$HOME/Books"
-DEFAULT_OUTPUT_DIR="stripped"
+DEFAULT_INPUT_DIR="/data/Books/raw"
+DEFAULT_OUTPUT_DIR="/data/Books/kepub"
 DEFAULT_STRIP_CSS="font-family,font-size,font-weight,font-style,line-height,text-align,color"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,11 +18,11 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Process EPUB files: strip inline CSS styles and optionally convert to KePub.
+Process EPUB and MOBI files: strip inline CSS styles and optionally convert to KePub.
 
 Options:
-  -i, --input DIR       Input directory containing EPUB files (default: ~/Books)
-  -o, --output DIR      Output directory for processed files (default: ./stripped)
+  -i, --input DIR       Input directory containing EPUB/MOBI files (default: /data/Books/raw)
+  -o, --output DIR      Output directory for processed files (default: /data/Books/kepub)
   -c, --css PROPS       Comma-separated CSS properties to strip (default: $DEFAULT_STRIP_CSS)
   -k, --keep-temp       Keep intermediate stripped EPUB files (default: off)
   -e, --epub-only       Skip KePub conversion, output stripped EPUB only (default: off)
@@ -89,15 +89,15 @@ if [[ "$KEEP_TEMP" == false ]]; then
 fi
 
 shopt -s nullglob
-epub_files=("$INPUT_DIR"/*.epub)
+book_files=("$INPUT_DIR"/*.epub "$INPUT_DIR"/*.mobi)
 
-if [[ ${#epub_files[@]} -eq 0 ]]; then
-    msg "No EPUB files found in $INPUT_DIR"
+if [[ ${#book_files[@]} -eq 0 ]]; then
+    msg "No EPUB or MOBI files found in $INPUT_DIR"
     [[ -n "$TEMP_DIR" ]] && rmdir "$TEMP_DIR" 2>/dev/null
     exit 0
 fi
 
-for f in "${epub_files[@]}"; do
+for f in "${book_files[@]}"; do
     filename=$(basename -- "$f")
     name="${filename%.*}"
 
@@ -145,4 +145,4 @@ if [[ -n "$TEMP_DIR" ]]; then
     rmdir "$TEMP_DIR" 2>/dev/null
 fi
 
-msg "Done — processed ${#epub_files[@]} file(s) into $OUTPUT_DIR"
+msg "Done — processed ${#book_files[@]} file(s) into $OUTPUT_DIR"
